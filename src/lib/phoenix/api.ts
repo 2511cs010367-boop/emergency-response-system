@@ -34,30 +34,27 @@ async function safeQuery<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
 /* ---------------------------------- profile --------------------------------- */
 
 export async function getProfile(userId: string): Promise<Profile | null> {
-  return safeQuery(
-    async () => {
-      const [profileRes, contactRes] = await Promise.all([
-        supabase.from("profiles").select("*").eq("id", userId).maybeSingle(),
-        supabase
-          .from("emergency_contacts")
-          .select("*")
-          .eq("user_id", userId)
-          .order("is_primary", { ascending: false })
-          .limit(1)
-          .maybeSingle(),
-      ]);
-      const base = profileRes.data;
-      if (!base) return null;
-      const contact = contactRes.data;
-      return {
-        ...base,
-        emergency_contact_name: contact?.name ?? (base as any).emergency_contact_name ?? null,
-        emergency_contact_email: contact?.email ?? (base as any).emergency_contact_email ?? null,
-        emergency_contact_phone: contact?.phone ?? (base as any).emergency_contact_phone ?? null,
-      } as Profile;
-    },
-    null,
-  );
+  return safeQuery(async () => {
+    const [profileRes, contactRes] = await Promise.all([
+      supabase.from("profiles").select("*").eq("id", userId).maybeSingle(),
+      supabase
+        .from("emergency_contacts")
+        .select("*")
+        .eq("user_id", userId)
+        .order("is_primary", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    ]);
+    const base = profileRes.data;
+    if (!base) return null;
+    const contact = contactRes.data;
+    return {
+      ...base,
+      emergency_contact_name: contact?.name ?? (base as any).emergency_contact_name ?? null,
+      emergency_contact_email: contact?.email ?? (base as any).emergency_contact_email ?? null,
+      emergency_contact_phone: contact?.phone ?? (base as any).emergency_contact_phone ?? null,
+    } as Profile;
+  }, null);
 }
 
 export async function updateProfile(
@@ -103,9 +100,15 @@ export async function updateProfile(
   }
 
   // 2. Save emergency contact into Supabase emergency_contacts table
-  const contactName = values.emergency_contact_name ? String(values.emergency_contact_name).trim() : null;
-  const contactEmail = values.emergency_contact_email ? String(values.emergency_contact_email).trim() : null;
-  const contactPhone = values.emergency_contact_phone ? String(values.emergency_contact_phone).trim() : "";
+  const contactName = values.emergency_contact_name
+    ? String(values.emergency_contact_name).trim()
+    : null;
+  const contactEmail = values.emergency_contact_email
+    ? String(values.emergency_contact_email).trim()
+    : null;
+  const contactPhone = values.emergency_contact_phone
+    ? String(values.emergency_contact_phone).trim()
+    : "";
 
   if (contactName) {
     const { data: existingContacts } = await supabase
@@ -133,17 +136,15 @@ export async function updateProfile(
         throw new Error(`Failed to update emergency contact: ${contactErr.message}`);
       }
     } else {
-      const { error: insertErr } = await supabase
-        .from("emergency_contacts")
-        .insert({
-          user_id: targetId,
-          name: contactName,
-          email: contactEmail,
-          phone: contactPhone || "N/A",
-          relationship: "Primary Contact",
-          priority: 1,
-          is_primary: true,
-        });
+      const { error: insertErr } = await supabase.from("emergency_contacts").insert({
+        user_id: targetId,
+        name: contactName,
+        email: contactEmail,
+        phone: contactPhone || "N/A",
+        relationship: "Primary Contact",
+        priority: 1,
+        is_primary: true,
+      });
 
       if (insertErr) {
         console.error("[updateProfile] Error saving emergency contact:", insertErr);
@@ -189,21 +190,18 @@ export async function signedUrl(bucket: string, path: string, seconds = 3600) {
 /* ----------------------------- emergency contacts ---------------------------- */
 
 export async function listContacts(userId: string): Promise<EmergencyContact[]> {
-  return safeQuery(
-    async () => {
-      const { data: sessionData } = await supabase.auth.getSession();
-      const targetId = sessionData?.session?.user?.id || userId;
-      return unwrap(
-        await supabase
-          .from("emergency_contacts")
-          .select("*")
-          .eq("user_id", targetId)
-          .order("is_primary", { ascending: false })
-          .order("priority", { ascending: true }),
-      );
-    },
-    [],
-  );
+  return safeQuery(async () => {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const targetId = sessionData?.session?.user?.id || userId;
+    return unwrap(
+      await supabase
+        .from("emergency_contacts")
+        .select("*")
+        .eq("user_id", targetId)
+        .order("is_primary", { ascending: false })
+        .order("priority", { ascending: true }),
+    );
+  }, []);
 }
 
 export type ContactInput = {
@@ -300,9 +298,7 @@ export async function createSos(userId: string, input: SosInput): Promise<SosAle
 
   // Supabase is the only store. If this insert fails the error must reach the
   // user: an SOS that silently didn't save is worse than a visible failure.
-  const alert = unwrap(
-    await supabase.from("sos_alerts").insert(sosData).select("*").single(),
-  );
+  const alert = unwrap(await supabase.from("sos_alerts").insert(sosData).select("*").single());
   await createNotification(userId, {
     type: "SOS",
     title: "Emergency SOS activated",
@@ -356,7 +352,6 @@ export async function getActiveSos(userId: string): Promise<SosAlert | null> {
   );
 }
 
-
 export async function getSos(id: string): Promise<SosAlert | null> {
   return maybe(await supabase.from("sos_alerts").select("*").eq("id", id).maybeSingle());
 }
@@ -371,6 +366,9 @@ export async function sendEmergencyAlertEmail(input: SendEmergencyEmailInput): P
   success: boolean;
   message: string;
   alert: EmergencyAlert;
+  sent: string[];
+  failed: { email: string; error: string }[];
+  alerts: EmergencyAlert[];
 }> {
   const { data, error } = await supabase.functions.invoke("send-emergency-email", {
     body: input,
@@ -380,12 +378,21 @@ export async function sendEmergencyAlertEmail(input: SendEmergencyEmailInput): P
     // supabase-js only says "non-2xx status code"; the function's JSON body
     // carries the real reason (e.g. the email provider rejected the key).
     let reason: string | undefined;
+    let failedRecipients: { email: string; error: string }[] | undefined;
     const context = (error as { context?: unknown }).context;
     if (context instanceof Response) {
-      const body = (await context.json().catch(() => null)) as { error?: string } | null;
+      const body = (await context.json().catch(() => null)) as {
+        error?: string;
+        failed?: { email: string; error: string }[];
+      } | null;
       reason = body?.error;
+      failedRecipients = body?.failed;
     }
-    throw new Error(reason || error.message || "Failed to trigger emergency email service");
+    const err = new Error(
+      reason || error.message || "Failed to trigger emergency email service",
+    ) as Error & { failed?: { email: string; error: string }[] };
+    if (failedRecipients) err.failed = failedRecipients;
+    throw err;
   }
 
   if (data?.error) {
@@ -650,9 +657,7 @@ export async function markAllNotificationsRead(userId: string) {
 export async function adminListUsers(): Promise<Profile[]> {
   return safeQuery(
     async () =>
-      unwrap(
-        await supabase.from("profiles").select("*").order("created_at", { ascending: false }),
-      ),
+      unwrap(await supabase.from("profiles").select("*").order("created_at", { ascending: false })),
     [],
   );
 }
@@ -663,7 +668,6 @@ export async function adminListRoles() {
     [],
   );
 }
-
 
 export async function adminSetUserActive(userId: string, isActive: boolean) {
   return unwrap(

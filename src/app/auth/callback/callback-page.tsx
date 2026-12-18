@@ -8,6 +8,7 @@ import Link from "next/link";
 import { SpinnerGap } from "@phosphor-icons/react";
 import { PhoenixMark } from "@/components/brand/PhoenixLogo";
 import { Button } from "@/components/ui/button";
+import { safeRedirect } from "@/lib/phoenix/redirect";
 import { supabase } from "@/integrations/supabase/client";
 
 const searchSchema = z.object({
@@ -72,23 +73,27 @@ export function AuthCallbackPage() {
       }
 
       // 3. Check existing session
-      const { data: { session } } = await supabase.auth.getSession();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
 
       // The auth listener in AuthProvider loads the profile; no need to do it here too.
       if (session) {
         if (active) {
           toast.success("Signed in successfully with Google.");
-          const target = search.redirect || "/dashboard";
+          const target = safeRedirect(search.redirect, "/dashboard");
           router.replace(target);
         }
       } else {
         // Fallback: wait briefly for session initialization
         setTimeout(async () => {
-          const { data: { session: retrySession } } = await supabase.auth.getSession();
+          const {
+            data: { session: retrySession },
+          } = await supabase.auth.getSession();
           if (retrySession) {
             if (active) {
               toast.success("Signed in successfully.");
-              router.replace(search.redirect || "/dashboard");
+              router.replace(safeRedirect(search.redirect, "/dashboard"));
             }
           } else if (active) {
             toast.error("Could not establish authentication session.");

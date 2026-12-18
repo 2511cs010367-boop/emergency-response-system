@@ -155,6 +155,88 @@
   --chart-5: #b58c00;
 }
 
+/*
+ * Night mode. Same civic system with the paper turned dark: ink becomes the light
+ * type and rule colour, red stays reserved for SOS, yellow still marks focus.
+ */
+.dark {
+  color-scheme: dark;
+
+  --ink: #ecebe8;
+  --paper: #121417;
+
+  --background: #121417;
+  --foreground: #ecebe8;
+
+  --surface: #1b1e22;
+  --surface-foreground: #ecebe8;
+
+  --card: #16191c;
+  --card-foreground: #ecebe8;
+  --popover: #1b1e22;
+  --popover-foreground: #ecebe8;
+
+  --primary: #ecebe8;
+  --primary-foreground: #121417;
+
+  --secondary: #262a2f;
+  --secondary-foreground: #ecebe8;
+
+  --muted: #1b1e22;
+  --muted-foreground: #a3a6ab;
+
+  --accent: #22262b;
+  --accent-foreground: #ecebe8;
+
+  --emergency: #e4472d;
+  --emergency-deep: #c23a22;
+  --emergency-foreground: #ffffff;
+  --destructive: #e4472d;
+  --destructive-foreground: #ffffff;
+
+  --success: #3dae7b;
+  --success-foreground: #0c1f16;
+  --warning: #e0b400;
+  --warning-foreground: #121417;
+  --info: #5ba3e3;
+  --info-foreground: #0b1520;
+
+  --signal: #ffd400;
+  --link: #7db7ee;
+
+  --rule: #ecebe8;
+  --border: #33373d;
+  --input: #6d7177;
+  --ring: #ffd400;
+
+  --tag-red: #3d1d17;
+  --tag-red-ink: #f4a899;
+  --tag-yellow: #3a3210;
+  --tag-yellow-ink: #f3dc6b;
+  --tag-blue: #16293b;
+  --tag-blue-ink: #9cc6ee;
+  --tag-green: #13291f;
+  --tag-green-ink: #8fd3b2;
+  --tag-grey: #262a2f;
+  --tag-grey-ink: #c9cbce;
+
+  --chart-1: #ecebe8;
+  --chart-2: #5ba3e3;
+  --chart-3: #3dae7b;
+  --chart-4: #e4472d;
+  --chart-5: #e0b400;
+}
+
+/*
+ * The black mastheads (app header, sign-in panel, landing bands) stay black in
+ * both themes, so they keep the light-mode meaning of ink and paper.
+ */
+.dark .masthead {
+  --ink: #0b0c0e;
+  --paper: #ecebe8;
+  --surface: #d3d1cc;
+}
+
 @layer base {
   * {
     border-color: var(--color-border);

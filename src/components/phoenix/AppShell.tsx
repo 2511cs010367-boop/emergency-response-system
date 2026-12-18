@@ -6,9 +6,11 @@ import { usePathname, useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Bell, List, SignOut, Siren, X } from "@phosphor-icons/react";
 import { PhoenixLogo, PhoenixMark } from "@/components/brand/PhoenixLogo";
+import { ThemeToggle } from "@/components/phoenix/ThemeToggle";
 import { useAuth } from "@/lib/phoenix/auth";
 import { getActiveSos, listNotifications } from "@/lib/phoenix/api";
 import { labelize, timeAgo } from "@/lib/phoenix/constants";
+import { useBroadcastLocation, useLiveSos } from "@/lib/phoenix/realtime";
 import { cn } from "@/lib/utils";
 
 interface NavItem {
@@ -55,6 +57,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     refetchInterval: 15000,
   });
 
+  // Keep sharing on every page while an SOS is live; stop when it ends.
+  useBroadcastLocation(activeSos?.id ?? null);
+  const { status: liveStatus } = useLiveSos(activeSos?.id ?? null, { location: false });
+  const liveAt = liveStatus?.at;
+  useEffect(() => {
+    if (!liveAt) return;
+    void queryClient.invalidateQueries({ queryKey: ["sos-active"] });
+  }, [liveAt, queryClient]);
+
   const items = isAdmin ? [...NAV, { to: "/admin", label: "Command center" }] : NAV;
   const name = profile?.full_name ?? user?.email ?? "Your profile";
 
@@ -74,7 +85,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         Skip to content
       </a>
 
-      <header className="sticky top-0 z-40 bg-ink text-paper">
+      <header className="masthead sticky top-0 z-40 bg-ink text-paper">
         <div className="mx-auto flex h-16 max-w-[1240px] items-center gap-6 px-4 sm:px-8 xl:gap-8">
           <Link href="/dashboard" className="shrink-0" aria-label="PHOENIX overview">
             <PhoenixLogo className="hidden sm:flex" />
@@ -107,6 +118,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </nav>
 
           <div className="ml-auto hidden items-center gap-5 lg:flex">
+            <ThemeToggle className="-mx-2 text-paper/70 hover:text-paper" />
             <Link
               href="/profile"
               aria-current={isActive(pathname, "/profile") ? "page" : undefined}
@@ -134,6 +146,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             >
               <Siren size={18} weight="fill" aria-hidden /> SOS
             </Link>
+            <ThemeToggle className="text-paper" />
             <Link
               href="/notifications"
               className="relative grid h-10 w-10 place-items-center text-paper"
@@ -221,7 +234,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <footer className="border-t border-border">
         <div className="mx-auto flex max-w-[1240px] flex-wrap items-center justify-between gap-2 px-4 py-5 text-sm text-muted-foreground sm:px-8">
           <span>PHOENIX is a safety companion.</span>
-          <span>In a life-threatening situation, always call your local emergency number first.</span>
+          <span>
+            In a life-threatening situation, always call your local emergency number first.
+          </span>
         </div>
       </footer>
     </div>

@@ -1,10 +1,13 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ShieldStar } from "@phosphor-icons/react";
 import { PageHeader } from "@/components/phoenix/AppShell";
+import { AdminAnalytics } from "@/components/phoenix/AdminAnalytics";
 import { Figures } from "@/components/phoenix/Figures";
 import { IncidentLedger } from "@/components/phoenix/IncidentLedger";
 import { StatusBadge } from "@/components/phoenix/StatusBadge";
@@ -35,19 +38,47 @@ import {
   labelize,
 } from "@/lib/phoenix/constants";
 import type { Incident, IncidentStatus, SosAlert, SosStatus } from "@/lib/phoenix/constants";
+import { listenAdminSos } from "@/lib/phoenix/realtime";
 
 const LIVE_SOS: SosStatus[] = ["ACTIVE", "ACKNOWLEDGED", "RESPONDING"];
 
 export function AdminPage() {
   const { user, isAdmin } = useAuth();
   const queryClient = useQueryClient();
+  const router = useRouter();
 
   const { data, isLoading } = useQuery({
     queryKey: ["admin-dashboard"],
     queryFn: adminDashboard,
     enabled: isAdmin,
-    refetchInterval: 20000,
+    refetchInterval: 60000,
   });
+
+  // Live pings: refresh the moment an SOS is raised or changes. The 60 s poll is the fallback.
+  useEffect(() => {
+    if (!isAdmin) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    // Bursts of events cause one refetch.
+    const refresh = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        void queryClient.invalidateQueries({ queryKey: ["admin-dashboard"] });
+      }, 500);
+    };
+    const off = listenAdminSos((kind, event) => {
+      refresh();
+      if (kind !== "raised") return;
+      toast.error("New SOS raised", {
+        description: `${labelize(event.emergency_type)} emergency`,
+        action: { label: "Track", onClick: () => router.push(`/sos/live/${event.id}`) },
+      });
+    });
+    return () => {
+      off();
+      if (timer) clearTimeout(timer);
+    };
+  }, [isAdmin, queryClient, router]);
 
   const { data: roles = [] } = useQuery({
     queryKey: ["admin-roles"],
@@ -146,13 +177,23 @@ export function AdminPage() {
               ) : null}
             </TabsTrigger>
             <TabsTrigger value="incidents">
-              Incidents <span className="tabular-nums text-muted-foreground">{incidents.length}</span>
+              Incidents{" "}
+              <span className="tabular-nums text-muted-foreground">{incidents.length}</span>
             </TabsTrigger>
             <TabsTrigger value="users">
               Users <span className="tabular-nums text-muted-foreground">{users.length}</span>
             </TabsTrigger>
+            <TabsTrigger value="analytics">Analytics</TabsTrigger>
           </TabsList>
         </div>
+
+        <TabsContent value="analytics">
+          {isLoading ? (
+            <Skeleton className="mt-6 h-64" />
+          ) : (
+            <AdminAnalytics alerts={data?.alerts ?? []} incidents={incidents} />
+          )}
+        </TabsContent>
 
         <TabsContent value="sos">
           {alerts.length ? (
@@ -160,11 +201,21 @@ export function AdminPage() {
               <table className="w-full border-collapse text-left">
                 <thead>
                   <tr className="border-b-2 border-ink text-sm">
-                    <th scope="col" className="py-2.5 pr-4 font-bold">Emergency</th>
-                    <th scope="col" className="hidden py-2.5 pr-4 font-bold md:table-cell">Location</th>
-                    <th scope="col" className="hidden py-2.5 pr-4 font-bold sm:table-cell">Raised</th>
-                    <th scope="col" className="py-2.5 pr-4 font-bold">Status</th>
-                    <th scope="col" className="py-2.5 font-bold">Change status</th>
+                    <th scope="col" className="py-2.5 pr-4 font-bold">
+                      Emergency
+                    </th>
+                    <th scope="col" className="hidden py-2.5 pr-4 font-bold md:table-cell">
+                      Location
+                    </th>
+                    <th scope="col" className="hidden py-2.5 pr-4 font-bold sm:table-cell">
+                      Raised
+                    </th>
+                    <th scope="col" className="py-2.5 pr-4 font-bold">
+                      Status
+                    </th>
+                    <th scope="col" className="py-2.5 font-bold">
+                      Change status
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -183,6 +234,15 @@ export function AdminPage() {
                         <span className="block text-sm text-muted-foreground tabular-nums sm:hidden">
                           {formatDateTime(alert.created_at)}
                         </span>
+                        {LIVE_SOS.includes(alert.status) ? (
+                          <Link
+                            href={`/sos/live/${alert.id}`}
+                            className="mt-1 inline-block text-sm text-link underline underline-offset-4 hover:text-ink hover:decoration-2"
+                          >
+                            Track live
+                            <span className="sr-only"> {labelize(alert.emergency_type)} SOS</span>
+                          </Link>
+                        ) : null}
                       </td>
                       <td className="hidden max-w-[280px] py-3 pr-4 text-[15px] text-muted-foreground md:table-cell">
                         <span className="line-clamp-2">{alert.address ?? "No address"}</span>
@@ -274,11 +334,21 @@ export function AdminPage() {
               <table className="w-full border-collapse text-left">
                 <thead>
                   <tr className="border-b-2 border-ink text-sm">
-                    <th scope="col" className="py-2.5 pr-4 font-bold">Name</th>
-                    <th scope="col" className="hidden py-2.5 pr-4 font-bold sm:table-cell">Email</th>
-                    <th scope="col" className="hidden py-2.5 pr-4 font-bold md:table-cell">Role</th>
-                    <th scope="col" className="hidden py-2.5 pr-4 font-bold md:table-cell">Joined</th>
-                    <th scope="col" className="py-2.5 text-right font-bold">Active</th>
+                    <th scope="col" className="py-2.5 pr-4 font-bold">
+                      Name
+                    </th>
+                    <th scope="col" className="hidden py-2.5 pr-4 font-bold sm:table-cell">
+                      Email
+                    </th>
+                    <th scope="col" className="hidden py-2.5 pr-4 font-bold md:table-cell">
+                      Role
+                    </th>
+                    <th scope="col" className="hidden py-2.5 pr-4 font-bold md:table-cell">
+                      Joined
+                    </th>
+                    <th scope="col" className="py-2.5 text-right font-bold">
+                      Active
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -303,7 +373,9 @@ export function AdminPage() {
                           {userRoles.map(labelize).join(", ")}
                         </td>
                         <td className="hidden whitespace-nowrap py-3 pr-4 text-[15px] text-muted-foreground tabular-nums md:table-cell">
-                          <time dateTime={profile.created_at}>{formatDateTime(profile.created_at)}</time>
+                          <time dateTime={profile.created_at}>
+                            {formatDateTime(profile.created_at)}
+                          </time>
                         </td>
                         <td className="py-3 text-right">
                           <Switch

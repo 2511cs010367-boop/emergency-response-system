@@ -5,7 +5,7 @@ import type { KeyboardEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { MapPin, ShieldWarning, Siren, SpinnerGap } from "@phosphor-icons/react";
-import { PageHeader, SectionHeading } from "@/components/phoenix/AppShell";
+import { PageHeader, SectionHeading, TextLink } from "@/components/phoenix/AppShell";
 import { StatusBadge } from "@/components/phoenix/StatusBadge";
 import { SOS_PATH, StepRail } from "@/components/phoenix/StepRail";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -49,6 +49,7 @@ import {
   updateProfile,
   updateSosStatus,
 } from "@/lib/phoenix/api";
+import { useLiveSos, useLocationSharing } from "@/lib/phoenix/realtime";
 import { getCurrentPosition, reverseGeocode } from "@/lib/phoenix/geolocation";
 import {
   EMERGENCY_TYPES,
@@ -57,6 +58,7 @@ import {
   labelize,
   timeAgo,
 } from "@/lib/phoenix/constants";
+import type { SosStatus } from "@/lib/phoenix/constants";
 
 interface Located {
   latitude: number;
@@ -174,6 +176,20 @@ export function SosPage() {
     void queryClient.invalidateQueries({ queryKey: ["notifications"] });
   };
 
+  const liveId = active?.id ?? null;
+  const { sharing, lastSentAt, error: sharingError } = useLocationSharing();
+  const lastOwnStatus = useRef<SosStatus | null>(null);
+  const { status: liveStatus } = useLiveSos(liveId, { location: false });
+
+  // An admin changed this SOS. The user's own cancel is announced by its own toast.
+  useEffect(() => {
+    if (!liveStatus || liveStatus.status === "CANCELLED") return;
+    invalidate();
+    if (liveStatus.status === lastOwnStatus.current) return;
+    toast.info(`Your SOS is now ${labelize(liveStatus.status).toLowerCase()}.`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveStatus?.at]);
+
   const trigger = useMutation({
     mutationFn: async () => {
       // 1. Create SOS record
@@ -188,6 +204,7 @@ export function SosPage() {
 
       // 2. Send the emergency email
       let emailResult;
+      let emailFailed = false;
       try {
         emailResult = await sendEmergencyAlertEmail({
           message:
@@ -199,16 +216,33 @@ export function SosPage() {
       } catch (err: unknown) {
         // Expected when the email provider rejects the send; the toast tells the user.
         console.warn("Emergency email failed:", err);
+        emailFailed = true;
         const errMsg = err instanceof Error ? err.message : "Failed to send the email alert";
         toast.error(`The SOS was raised, but the email could not be sent: ${errMsg}`);
       }
 
-      return { sosAlert, emailResult };
+      return { sosAlert, emailResult, emailFailed };
     },
     onSuccess: (data) => {
       if (data.emailResult?.success) {
-        toast.success(`SOS sent. We emailed ${data.emailResult.alert.email_sent_to}.`);
-      } else {
+        const { sent, failed, alert } = data.emailResult;
+        if (!sent) {
+          // Older function response without per-recipient results.
+          toast.success(`SOS sent. We emailed ${alert?.email_sent_to}.`);
+        } else {
+          toast.success(
+            sent.length === 1
+              ? `SOS sent. We emailed ${sent[0]}.`
+              : `SOS sent. We emailed ${sent.length} contacts.`,
+          );
+          if (failed?.length > 0) {
+            const emails = failed.map((f) => f.email);
+            const shown = emails.slice(0, 3).join(", ");
+            const extra = emails.length > 3 ? ` and ${emails.length - 3} more` : "";
+            toast.warning(`Couldn't reach: ${shown}${extra}`);
+          }
+        }
+      } else if (!data.emailFailed) {
         toast.success("SOS sent.");
       }
       setMessage("");
@@ -218,8 +252,10 @@ export function SosPage() {
   });
 
   const cancel = useMutation({
-    mutationFn: async () =>
-      updateSosStatus(active!, "CANCELLED", "Cancelled by the user.", user!.id),
+    mutationFn: async () => {
+      lastOwnStatus.current = "CANCELLED";
+      return updateSosStatus(active!, "CANCELLED", "Cancelled by the user.", user!.id);
+    },
     onSuccess: () => {
       toast.success("SOS cancelled.");
       invalidate();
@@ -328,6 +364,18 @@ export function SosPage() {
               <p className="mt-2 text-[15px] text-muted-foreground tabular-nums">
                 Raised {timeAgo(active.created_at)} · {active.contacts_notified} contact
                 {active.contacts_notified === 1 ? "" : "s"} notified
+              </p>
+              <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] text-muted-foreground">
+                {sharing && lastSentAt ? (
+                  <>
+                    <span className="live-dot h-2 w-2 bg-success" aria-hidden />
+                    <span className="tabular-nums">
+                      Sharing your live location · updated {timeAgo(lastSentAt)}
+                    </span>
+                  </>
+                ) : null}
+                {sharingError ? <span>{sharingError}</span> : null}
+                <TextLink href={`/sos/live/${active.id}`}>Open live map</TextLink>
               </p>
               {active.address ? (
                 <p className="mt-4 flex items-start gap-2">

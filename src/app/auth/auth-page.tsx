@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { z } from "zod";
 import { toast } from "sonner";
 import { Eye, EyeSlash, GoogleLogo, SpinnerGap } from "@phosphor-icons/react";
+import { safeRedirect } from "@/lib/phoenix/redirect";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -67,7 +68,7 @@ export function AuthPage() {
 
   useEffect(() => {
     if (!loading && isAuthenticated) {
-      router.replace(search.redirect ?? "/dashboard");
+      router.replace(safeRedirect(search.redirect, "/dashboard"));
     }
   }, [loading, isAuthenticated, router, search.redirect]);
 
@@ -129,7 +130,7 @@ export function AuthPage() {
         }
 
         toast.success("Account created successfully. Welcome to PHOENIX.");
-        window.location.href = search.redirect ?? "/dashboard";
+        window.location.href = safeRedirect(search.redirect, "/dashboard");
       } catch (err: any) {
         toast.error(err?.message || "Registration failed. Please try again.");
       } finally {
@@ -167,7 +168,7 @@ export function AuthPage() {
       }
 
       toast.success("Welcome back.");
-      window.location.href = search.redirect ?? "/dashboard";
+      window.location.href = safeRedirect(search.redirect, "/dashboard");
     } catch (err: any) {
       toast.error(err?.message || "Sign in failed. Please try again.");
     } finally {
@@ -177,7 +178,8 @@ export function AuthPage() {
 
   const handleGoogle = async () => {
     setSubmitting(true);
-    const redirectParam = search.redirect ? `?redirect=${encodeURIComponent(search.redirect)}` : "";
+    const safeTarget = safeRedirect(search.redirect, "");
+    const redirectParam = safeTarget ? `?redirect=${encodeURIComponent(safeTarget)}` : "";
     const callbackUrl = `${window.location.origin}/auth/callback${redirectParam}`;
 
     const { data, error } = await supabase.auth.signInWithOAuth({
@@ -232,7 +234,7 @@ export function AuthPage() {
         );
       }
       toast.success(successMessage);
-      window.location.href = search.redirect ?? fallbackTarget;
+      window.location.href = safeRedirect(search.redirect, fallbackTarget);
     } catch (err: any) {
       toast.error(err?.message || failureMessage);
     } finally {
@@ -242,13 +244,13 @@ export function AuthPage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-paper lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-      <header className="bg-ink px-4 py-4 text-paper sm:px-8 lg:hidden">
+      <header className="masthead bg-ink px-4 py-4 text-paper sm:px-8 lg:hidden">
         <Link href="/" aria-label="PHOENIX home" className="inline-flex">
           <PhoenixLogo />
         </Link>
       </header>
 
-      <aside className="sticky top-0 hidden h-screen flex-col justify-between bg-ink p-12 text-paper lg:flex xl:p-16">
+      <aside className="masthead sticky top-0 hidden h-screen flex-col justify-between bg-ink p-12 text-paper lg:flex xl:p-16">
         <Link href="/" aria-label="PHOENIX home" className="inline-flex self-start">
           <PhoenixLogo subtitle />
         </Link>
@@ -272,7 +274,11 @@ export function AuthPage() {
               : "Set up PHOENIX so help can find you fast."}
           </p>
 
-          <div role="tablist" aria-label="Account" className="mt-8 flex gap-6 border-b border-border">
+          <div
+            role="tablist"
+            aria-label="Account"
+            className="mt-8 flex gap-6 border-b border-border"
+          >
             {(["login", "register"] as const).map((value) => (
               <button
                 key={value}
@@ -341,7 +347,9 @@ export function AuthPage() {
               id="password"
               label="Password"
               hint={
-                mode === "register" ? "At least 8 characters, with a letter and a number." : undefined
+                mode === "register"
+                  ? "At least 8 characters, with a letter and a number."
+                  : undefined
               }
               error={errors["password"]}
             >

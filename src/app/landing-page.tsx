@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { ArrowRight, List, MapPin, X } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { PhoenixLogo } from "@/components/brand/PhoenixLogo";
+import { ThemeToggle } from "@/components/phoenix/ThemeToggle";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { useAuth } from "@/lib/phoenix/auth";
 import { cn } from "@/lib/utils";
@@ -84,7 +85,11 @@ function ExampleAlert() {
         <strong
           className={cn(
             "px-2 py-0.5 text-[13px] font-bold uppercase leading-5 tracking-[0.04em] transition-colors duration-500",
-            reached >= 2 ? "bg-tag-blue text-tag-blue-ink" : reached === 1 ? "bg-tag-yellow text-tag-yellow-ink" : "bg-tag-red text-tag-red-ink",
+            reached >= 2
+              ? "bg-tag-blue text-tag-blue-ink"
+              : reached === 1
+                ? "bg-tag-yellow text-tag-yellow-ink"
+                : "bg-tag-red text-tag-red-ink",
           )}
         >
           {EXAMPLE[reached]?.label}
@@ -152,7 +157,7 @@ export function Landing() {
       >
         Skip to content
       </a>
-      <header className="sticky top-0 z-50 bg-ink text-paper">
+      <header className="masthead sticky top-0 z-50 bg-ink text-paper">
         <div className="mx-auto flex h-16 max-w-[1240px] items-center gap-10 px-4 sm:px-8">
           <Link href="/" aria-label="PHOENIX home">
             <PhoenixLogo />
@@ -169,6 +174,7 @@ export function Landing() {
             ))}
           </nav>
           <div className="ml-auto hidden items-center gap-6 lg:flex">
+            <ThemeToggle className="-mx-2 text-paper/75 hover:text-paper" />
             {isAuthenticated ? (
               <Link
                 href="/dashboard"
@@ -178,7 +184,10 @@ export function Landing() {
               </Link>
             ) : (
               <>
-                <Link href="/auth" className="text-[15px] font-semibold text-paper/85 hover:text-paper">
+                <Link
+                  href="/auth"
+                  className="text-[15px] font-semibold text-paper/85 hover:text-paper"
+                >
                   Sign in
                 </Link>
                 <Link
@@ -202,7 +211,11 @@ export function Landing() {
           </button>
         </div>
         {menuOpen ? (
-          <nav id="landing-menu" aria-label="Main" className="border-t border-paper/15 px-4 pb-5 lg:hidden">
+          <nav
+            id="landing-menu"
+            aria-label="Main"
+            className="border-t border-paper/15 px-4 pb-5 lg:hidden"
+          >
             <ul>
               {NAV.map((item) => (
                 <li key={item.href} className="border-b border-paper/10">
@@ -300,7 +313,10 @@ export function Landing() {
               How it works
             </h2>
             <ol className="relative mt-14 grid gap-10 md:grid-cols-4 md:gap-8">
-              <span aria-hidden className="absolute left-[15px] top-4 hidden h-[2px] w-[calc(100%-30px)] bg-ink md:block" />
+              <span
+                aria-hidden
+                className="absolute left-[15px] top-4 hidden h-[2px] w-[calc(100%-30px)] bg-ink md:block"
+              />
               {STEPS.map((step, i) => (
                 <li key={step.title} className="relative flex gap-4 md:block">
                   <span
@@ -329,8 +345,14 @@ export function Landing() {
             <ul className="border-t-2 border-ink">
               {[
                 ["Location", "Shared only while an emergency you raised is active. Never faked."],
-                ["Access", "Role-based access and row-level database security: you see your data, responders see what they need."],
-                ["Evidence", "Photos and videos you attach are kept in private storage, opened through short-lived links."],
+                [
+                  "Access",
+                  "Role-based access and row-level database security: you see your data, responders see what they need.",
+                ],
+                [
+                  "Evidence",
+                  "Photos and videos you attach are kept in private storage, opened through short-lived links.",
+                ],
                 ["Accounts", "Credentials are hashed. PHOENIX staff can't read your password."],
               ].map(([title, body]) => (
                 <li
@@ -345,7 +367,7 @@ export function Landing() {
           </div>
         </section>
 
-        <section className="bg-ink text-paper">
+        <section className="masthead bg-ink text-paper">
           <div className="mx-auto flex max-w-[1240px] flex-col items-start justify-between gap-8 px-4 py-16 sm:px-8 lg:flex-row lg:items-end lg:py-20">
             <h2 className="max-w-[18ch] text-[36px] font-extrabold leading-[1.05] tracking-[-0.02em] sm:text-[44px]">
               Set up your contacts before you need them.
